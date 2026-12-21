@@ -1,0 +1,33 @@
+name: Verify and import Beta 1 source
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/build.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    if: github.repository == 'tanzid356/Mac-Utility-Helper' && github.actor == 'tanzid356'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the archive and publish the reviewed source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e Sources
+          archive=Mac-Utility-Helper-source-3.4.7-beta.1.zip
+          echo "1149812824de2b0c8964d90930c782d35f9c22e3ed07b766941f9fe4531c7083  $archive" | sha256sum -c -
+          unzip -q "$archive" -d "$RUNNER_TEMP/import"
+          src="$RUNNER_TEMP/import/Mac-Utility-Helper"
+          git -C "$src" init -q
+          git -C "$src" add -f .
+          test "$(git -C "$src" write-tree)" = 09387a200141109c329265fa703b75339852fc58
+          cp -a "$src"/{.gitignore,Casks,Install.command,Package.swift,Resources,Sources,Tests,Tools,build.sh,docs} .
+          cp -a "$src/.github/ISSUE_TEMPLATE" .github/
+          git rm -- "$archive"
+          git add .gitignore .github/ISSUE_TEMPLATE Casks Install.command Package.swift Resources Sources Tests Tools build.sh docs
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish verified Swift sources, tests, issue templates and Homebrew cask'
+          git push origin HEAD:main
