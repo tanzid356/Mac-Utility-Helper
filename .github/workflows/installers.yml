@@ -1,15 +1,16 @@
 name: Verify published installers
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
       - '.github/workflows/installers.yml'
       - 'Casks/mac-utility-helper.rb'
 permissions:
-  contents: write
+  contents: read
 jobs:
   installers:
-    if: github.repository == 'tanzid356/Mac-Utility-Helper' && github.actor == 'tanzid356' && github.ref == 'refs/heads/main'
+    if: github.repository == 'tanzid356/Mac-Utility-Helper'
     runs-on: macos-26
     timeout-minutes: 12
     env:
@@ -24,20 +25,8 @@ jobs:
           for file in SHA256SUMS "$DMG" "$ZIP"; do
             curl --fail --silent --show-error --location --retry 3 --proto '=https' "$RELEASE$file" -o "$file"
           done
-          echo '578eb9b09c61685e553cb38cab11bb13ada85cb5767e6628a55cf18773160d3a  SHA256SUMS' | shasum -a 256 -c -
+          echo '813c01ebe2b3f5d7a8255e0398809ce782123d25474549fa72b324f27df1a9ad  SHA256SUMS' | shasum -a 256 -c -
           shasum -a 256 -c SHA256SUMS
-      - name: Repackage the verified ZIP with native HFS+ metadata
-        run: |
-          echo '29d58cf81a2ddefcc5c41148d0aaa9eb286225b2b632278a877f72d378ad7b74  Mac-Utility-Helper-3.4.7.zip' | shasum -a 256 -c -
-          mkdir stage
-          ditto -x -k --norsrc "$ZIP" stage
-          xattr -cr 'stage/Mac Utility Helper.app'
-          codesign --verify --strict --deep 'stage/Mac Utility Helper.app'
-          ln -s /Applications stage/Applications
-          mv "$DMG" original.dmg
-          hdiutil create -volname 'Mac Utility Helper' -fs HFS+ -format UDZO -srcfolder stage "$DMG"
-          shasum -a 256 "$DMG" "$ZIP" > SHA256SUMS
-          shasum -a 256 SHA256SUMS "$DMG" "$ZIP"
       - name: Mount DMG read-only and verify the app
         run: |
           mount="$RUNNER_TEMP/image"
@@ -47,10 +36,6 @@ jobs:
           test "$(readlink "$mount/Applications")" = /Applications
           codesign --verify --deep --strict "$mount/Mac Utility Helper.app"
           cp "$mount/Mac Utility Helper.app/Contents/MacOS/MacUtilityHelper" "$RUNNER_TEMP/dmg-binary"
-      - name: Publish the verified disk image and checksum list
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload v3.4.7-beta.1 "$DMG" SHA256SUMS --repo tanzid356/Mac-Utility-Helper --clobber
       - name: Install with the public Homebrew tap and compare binaries
         run: |
           brew tap tanzid356/helper https://github.com/tanzid356/Mac-Utility-Helper.git
