@@ -1,0 +1,47 @@
+name: Verify published installers
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/installers.yml'
+      - 'Casks/mac-utility-helper.rb'
+permissions:
+  contents: read
+jobs:
+  installers:
+    if: github.repository == 'tanzid356/Mac-Utility-Helper'
+    runs-on: macos-26
+    timeout-minutes: 12
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_ANALYTICS: '1'
+      RELEASE: 'https://github.com/tanzid356/Mac-Utility-Helper/releases/download/v3.4.7-beta.1/'
+      DMG: 'Mac-Utility-Helper-3.4.7.dmg'
+      ZIP: 'Mac-Utility-Helper-3.4.7.zip'
+    steps:
+      - name: Check published downloads against the release checksums
+        run: |
+          for file in SHA256SUMS "$DMG" "$ZIP"; do
+            curl --fail --silent --show-error --location --retry 3 --proto '=https' "$RELEASE$file" -o "$file"
+          done
+          echo '578eb9b09c61685e553cb38cab11bb13ada85cb5767e6628a55cf18773160d3a  SHA256SUMS' | shasum -a 256 -c -
+          shasum -a 256 -c SHA256SUMS
+      - name: Mount DMG read-only and verify the app
+        run: |
+          mount="$RUNNER_TEMP/image"
+          hdiutil verify "$DMG"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$DMG"
+          trap 'hdiutil detach "$mount"' EXIT
+          test "$(readlink "$mount/Applications")" = /Applications
+          codesign --verify --deep --strict "$mount/Mac Utility Helper.app"
+          cp "$mount/Mac Utility Helper.app/Contents/MacOS/MacUtilityHelper" "$RUNNER_TEMP/dmg-binary"
+      - name: Install with the public Homebrew tap and compare binaries
+        run: |
+          brew tap tanzid356/helper https://github.com/tanzid356/Mac-Utility-Helper.git
+          brew install --cask tanzid356/helper/mac-utility-helper
+          app="/Applications/Mac Utility Helper.app"
+          codesign --verify --deep --strict "$app"
+          cmp "$RUNNER_TEMP/dmg-binary" "$app/Contents/MacOS/MacUtilityHelper"
+          brew uninstall --cask tanzid356/helper/mac-utility-helper
+          test ! -e "$app"
